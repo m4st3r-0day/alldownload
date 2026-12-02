@@ -507,3 +507,223 @@ def test_x_senza_post_nel_browser_spiega():
     with pytest.raises(Exception, match="non ha caricato i post"):
         run(p, "https://twitter.com/qualcuno", lambda r: httpx.Response(404),
             session=BrowserSession(start_url="x", final_url="x", html=""))
+
+
+# ------------------------------------------------------------------ siti di immagini (miniatura → intera)
+def test_siti_di_immagini_dalla_miniatura():
+    from picfinder.plugins._hosts import from_thumb, image_in_page, is_host_page
+    assert from_thumb("https://t.imx.to/t/ab/cd.jpg") == "https://imx.to/u/i/ab/cd.jpg"
+    assert from_thumb("https://imx.to/u/t/2026/x.jpg") == "https://imx.to/u/i/2026/x.jpg"
+    assert from_thumb("https://t12.pixhost.to/thumbs/34/abc.jpg") == "https://img12.pixhost.to/images/34/abc.jpg"
+    assert from_thumb("https://imgadult.com/upload/small/2026/x.jpg") == "https://imgadult.com/upload/big/2026/x.jpg"
+    assert from_thumb("https://simp.jpg5.su/img/foto.md.jpg") == "https://simp.jpg5.su/img/foto.jpg"
+    assert from_thumb("https://example.com/foto.jpg") == ""
+    assert is_host_page("https://www.imagebam.com/view/ME12345") and not is_host_page("https://x.com/a.jpg")
+    assert image_in_page('<meta property="og:image" content="https://i.ibb.co/x/a.jpg">', "https://ibb.co/x") \
+        == "https://i.ibb.co/x/a.jpg"
+    assert image_in_page('<img class="pic img" src="https://i.imagetwist.com/i/a.jpg">', "https://imagetwist.com/x") \
+        == "https://i.imagetwist.com/i/a.jpg"
+
+
+# ------------------------------------------------------------------ ViperGirls
+def test_vipergirls_discussione_pagine_e_siti_di_immagini():
+    from picfinder.session import BrowserSession
+    T = "https://vipergirls.to/threads/123-Bel-Set"
+    p = plugins.find_plugin(T)
+    assert p.NAME == "ViperGirls"
+
+    def page(posts, nxt=None):
+        body = "".join(f'<div id="post_message_{i}"><blockquote class="postcontent">{c}</blockquote></div>'
+                       for i, c in enumerate(posts))
+        more = f'<a href="{T}/page{nxt}">{nxt}</a>' if nxt else ""
+        return (f'<a href="https://vipergirls.to/forum">forum</a>{body}{more}'
+                '<!-- sig --><a href="https://imagebam.com/view/SIG"><img src="x"></a><!-- / sig -->')
+
+    p1 = page(['<a href="https://imx.to/i/abc"><img src="https://t.imx.to/t/12/abc.jpg"></a>'
+               '<a href="https://www.imagebam.com/view/ME1"><img src="https://thumbs4.imagebam.com/x_t.jpg"></a>'], nxt=2)
+    seen = []
+
+    def h(req):
+        u = str(req.url)
+        seen.append(u)
+        if u == f"{T}/page2":
+            return httpx.Response(200, text=page(['<img src="https://t5.pixhost.to/thumbs/9/z.jpg">']))
+        if u == "https://www.imagebam.com/view/ME1":
+            return httpx.Response(200, text='<img class="main-image" src="https://images4.imagebam.com/aa/bb/full.jpg">')
+        return httpx.Response(404)
+
+    files = run(p, T, h, session=BrowserSession(start_url=T, final_url=T, html=p1))
+    assert [f.url for f in files] == ["https://imx.to/u/i/12/abc.jpg", "https://images4.imagebam.com/aa/bb/full.jpg",
+                                      "https://img5.pixhost.to/images/9/z.jpg"]
+    assert {f.subdir for f in files} == {"123-Bel-Set"}
+    assert not any("SIG" in u for u in seen)
+
+
+# ------------------------------------------------------------------ imx.to
+def test_imxto_galleria():
+    G = "https://imx.to/g/1a2b"
+    p = plugins.find_plugin(G)
+
+    def h(req):
+        u = str(req.url)
+        if u == G:
+            return httpx.Response(200, text='<title>Gita - IMX.to</title><img src="https://image.imx.to/u/t/2026/a.jpg">'
+                                            '<a href="/g/1a2b?page=2">2</a>')
+        if u == G + "?page=2":
+            return httpx.Response(200, text='<img src="https://t.imx.to/t/2026/b.jpg">')
+        return httpx.Response(404)
+
+    files = run(p, G, h)
+    assert [(f.subdir, f.url) for f in files] == [("Gita", "https://imx.to/u/i/2026/a.jpg"),
+                                                  ("Gita", "https://imx.to/u/i/2026/b.jpg")]
+
+
+# ------------------------------------------------------------------ Cyberdrop
+def test_cyberdrop_album_con_api():
+    A = "https://cyberdrop.cr/a/AlB1"
+    p = plugins.find_plugin(A)
+
+    def h(req):
+        u = str(req.url)
+        if u == A:
+            return httpx.Response(200, text='<title>Vacanze | Cyberdrop</title><a href="/f/F1">1</a><a href="/f/F2">2</a>')
+        if u.startswith("https://api.cyberdrop.cr/api/file/auth/"):
+            fid = u.rsplit("/", 1)[1]
+            return httpx.Response(200, json={"url": f"https://k1.cyberdrop.cr/{fid}.mp4?t=1", "name": f"video {fid}.mp4"})
+        return httpx.Response(404)
+
+    files = run(p, A, h, session=None)
+    assert [(f.subdir, f.name) for f in files] == [("Vacanze", "video F1.mp4"), ("Vacanze", "video F2.mp4")]
+
+
+# ------------------------------------------------------------------ jpg (Chevereto)
+def test_jpg_album_dati_json_e_pagine():
+    import urllib.parse
+    A = "https://jpg6.su/a/mio-album.AbC"
+    p = plugins.find_plugin(A)
+
+    def obj(u):
+        return urllib.parse.quote(json.dumps({"image": {"url": u, "medium": {"url": u.replace(".jpg", ".md.jpg")}}}))
+
+    def h(req):
+        u = str(req.url)
+        if u == A:
+            return httpx.Response(200, text=f'<title>Mio album - JPG6</title><div data-object="{obj("https://simp6.jpg6.su/i/a.jpg")}"></div>'
+                                            f'<a data-pagination="next" href="{A}/?page=2">›</a>')
+        if u == f"{A}/?page=2":
+            return httpx.Response(200, text=f'<div data-object="{obj("https://simp6.jpg6.su/i/b.jpg")}"></div>')
+        return httpx.Response(404)
+
+    files = run(p, A, h, session=None)
+    assert [(f.subdir, f.url) for f in files] == [("Mio album", "https://simp6.jpg6.su/i/a.jpg"),
+                                                  ("Mio album", "https://simp6.jpg6.su/i/b.jpg")]
+
+
+# ------------------------------------------------------------------ girlsreleased
+def test_girlsreleased_set_e_modella():
+    p = plugins.find_plugin("https://girlsreleased.com/model/77/anna")
+    api = "https://girlsreleased.com/api/0.3"
+
+    def h(req):
+        u = str(req.url)
+        if u == f"{api}/sets/model/77/sort/date/page/0":
+            return httpx.Response(200, json={"sets": [["501", "site"], ["502", "site"]]})
+        if u.startswith(f"{api}/sets/model/77/sort/date/page/"):
+            return httpx.Response(200, json={"sets": []})
+        if u == f"{api}/set/501":
+            return httpx.Response(200, text='{"set":[501,"s",[[1,"https:\\/\\/t.imx.to\\/t\\/2026\\/a.jpg","foto 01.jpg"]]]}')
+        if u == f"{api}/set/502":
+            return httpx.Response(200, text='{"set":[502,"s",[[1,"https://t3.pixhost.to/thumbs/1/b.jpg","foto 02.jpg"]]]}')
+        return httpx.Response(404)
+
+    files = run(p, "https://girlsreleased.com/model/77/anna", h)
+    assert [(f.subdir, f.name, f.url) for f in files] == [
+        ("501", "foto 01.jpg", "https://imx.to/u/i/2026/a.jpg"),
+        ("502", "foto 02.jpg", "https://img3.pixhost.to/images/1/b.jpg")]
+
+
+# ------------------------------------------------------------------ ImageFap: profilo con cartelle
+def test_imagefap_profilo_tutte_le_cartelle():
+    p = plugins.find_plugin("https://www.imagefap.com/profile/mario/galleries")
+    IF = "https://www.imagefap.com"
+
+    def h(req):
+        u = str(req.url)
+        if u == f"{IF}/profile/mario/galleries":
+            return httpx.Response(200, text='<a href="/usergallery.php?userid=9&amp;folderid=1">A</a>'
+                                            '<a href="https://www.imagefap.com/usergallery.php?userid=9&folderid=2">B</a>')
+        if u == f"{IF}/usergallery.php?userid=9&folderid=1":
+            return httpx.Response(200, text='<a href="/gallery/111">g</a><a href="/usergallery.php?userid=9&folderid=1&page=1">2</a>')
+        if u == f"{IF}/usergallery.php?userid=9&folderid=1&page=1":
+            return httpx.Response(200, text='<a href="/gallery/112">g</a>')
+        if u == f"{IF}/usergallery.php?userid=9&folderid=2":
+            return httpx.Response(200, text='<a href="/pictures/113/Mare">g</a>')
+        m = __import__("re").search(r"/(?:gallery|pictures)/(\d+)", u)
+        if m and "photo" not in u:
+            gid = m.group(1)
+            return httpx.Response(200, text=f'<title>Set {gid} Porn Pics</title><a href="/photo/{gid}0/?pgid=&gid={gid}&page=0">x</a>')
+        m = __import__("re").search(r"/photo/(\d+)/", u)
+        if m:
+            return httpx.Response(200, text=f'<img id="mainPhoto" src="https://cdn.imagefap.com/images/full/1/{m.group(1)}.jpg" alt="foto">')
+        return httpx.Response(404)
+
+    files = run(p, f"{IF}/profile/mario/galleries", h)
+    assert [f.subdir for f in files] == ["Set 111", "Set 112", "Set 113"]
+
+
+# ------------------------------------------------------------------ fapality
+def test_fapality_video_e_album():
+    F = "https://fapality.com"
+
+    def h(req):
+        u = str(req.url)
+        if u == f"{F}/123456/":
+            return httpx.Response(200, text="<title>Bel video - Fapality</title><script>var f={video_url: "
+                                            "'https://fapality.com/get_file/1/aa/123000/123456/123456_480p.mp4/', "
+                                            "video_alt_url: 'https://fapality.com/get_file/1/bb/123000/123456/123456_1080p.mp4/'}</script>")
+        if u == f"{F}/photos/55/al-mare/":
+            return httpx.Response(200, text='<a href="https://fapality.com/get_image/2/cc/sources/55/1001.jpg/">1</a>'
+                                            '<a href="https://fapality.com/get_image/2/dd/sources/55/1002.jpg/">2</a>')
+        return httpx.Response(404)
+
+    p = plugins.find_plugin(f"{F}/123456/")
+    v = run(p, f"{F}/123456/", h)
+    assert [(f.name, f.url) for f in v] == [("Bel video [123456].mp4",
+                                             "https://fapality.com/get_file/1/bb/123000/123456/123456_1080p.mp4/")]
+    a = run(p, f"{F}/photos/55/al-mare/", h)
+    assert [(f.subdir, f.name) for f in a] == [("55 - al mare", "1001.jpg"), ("55 - al mare", "1002.jpg")]
+
+
+# ------------------------------------------------------------------ Reddit
+def test_reddit_foto_gallerie_video_redgifs_e_pagine():
+    from picfinder.session import BrowserSession
+    S = "https://www.reddit.com/r/EarthPorn/"
+    p = plugins.find_plugin(S)
+    first = ('<shreddit-post id="t3_a1" post-type="image" content-href="https://i.redd.it/foto1.jpg" post-title="Monte"></shreddit-post>'
+             '<shreddit-post id="t3_a2" post-type="gallery" content-href="https://www.reddit.com/gallery/a2">'
+             '<img src="https://preview.redd.it/lago-x9y8.jpg?width=640&amp;format=pjpg">'
+             '<img src="https://preview.redd.it/k7k7.png?width=640"></shreddit-post>'
+             '<shreddit-post id="t3_a3" post-type="video" content-href="https://v.redd.it/vid33"></shreddit-post>'
+             '<faceplate-partial loading="lazy" src="/svc/shreddit/community-more-posts/hot/?after=dDNfYTM%3D&amp;name=EarthPorn"></faceplate-partial>')
+    seen = []
+
+    def h(req):
+        u = str(req.url)
+        seen.append(u)
+        if "/svc/shreddit/community-more-posts/hot/" in u:
+            return httpx.Response(200, text='<shreddit-post id="t3_a4" post-type="link" content-href="https://www.redgifs.com/watch/BigGif"></shreddit-post>')
+        if u == "https://api.redgifs.com/v2/auth/temporary":
+            return httpx.Response(200, json={"token": "RG"})
+        if u == "https://api.redgifs.com/v2/gifs/biggif":
+            assert req.headers["authorization"] == "Bearer RG"
+            return httpx.Response(200, json={"gif": {"urls": {"hd": "https://media.redgifs.com/BigGif.mp4"}}})
+        return httpx.Response(404)
+
+    files = run(p, S, h, session=BrowserSession(start_url=S, final_url=S, html=first))
+    assert [(f.name, f.url) for f in files] == [
+        ("a1_foto1.jpg", "https://i.redd.it/foto1.jpg"),
+        ("a2_x9y8.jpg", "https://i.redd.it/x9y8.jpg"),
+        ("a2_k7k7.png", "https://i.redd.it/k7k7.png"),
+        ("a3_vid33.mp4", "https://v.redd.it/vid33/HLSPlaylist.m3u8"),
+        ("a4_BigGif.mp4", "https://media.redgifs.com/BigGif.mp4")]
+    assert {f.subdir for f in files} == {"r_EarthPorn"} and files[0].meta["caption"] == "Monte"

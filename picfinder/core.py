@@ -57,6 +57,17 @@ class RemoteFile:
     opts: dict | None = None  # opzioni del template che l'ha trovato (ritardi, conflitti, ...)
     thumb: str = ""           # indirizzo di una miniatura offerta dal sito (per l'anteprima)
     meta: dict = field(default_factory=dict)   # data del post, didascalia, Last-Modified del server
+    decrypt: object = None    # file cifrato sul server (MEGA): decrypt(offset) → oggetto con .update(bytes)
+
+
+def _quota_key(host: str) -> str:
+    """Server dello stesso servizio contano insieme (gfs123.userstorage.mega.co.nz → mega.co.nz)."""
+    parts = (host or "").lower().split(".")
+    return ".".join(parts[-3:]) if len(parts) > 3 and parts[-2] in ("co", "com") else ".".join(parts[-2:])
+
+
+class QuotaExceeded(Exception):
+    """Il sito dice che la quota di download è finita (es. MEGA 509): si aspetta, non si cambia proxy."""
 
 
 class PluginError(Exception):
@@ -155,6 +166,7 @@ class Downloader:
         self._client_obj: httpx.AsyncClient | None = None
         self._direct_obj: httpx.AsyncClient | None = None
         self.ip_failed: list = []
+        self._quota: dict[str, str] = {}     # servizio → messaggio «quota finita» (vale per tutta la sessione)
         self.sessions: dict = {}   # link -> BrowserSession (cookie del browser interno)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task | None = None
@@ -267,6 +279,9 @@ class Downloader:
         """Se c'è una lista di proxy, sceglie il più veloce che funziona."""
         if self.pool:
             self.proxy = await self.pool.choose()
+
+    def _quota_msg_for(self, host: str) -> str:
+        return getattr(self, "_quota", {}).get(_quota_key(host), "") if host else ""
 
     async def _switch_proxy(self, err: BaseException) -> bool:
         """Il proxy attuale non risponde: passa al prossimo e ricrea la connessione."""
@@ -622,6 +637,9 @@ class Downloader:
                 return seg
         while attempt < self.retries:
             try:
+                quota_host = urlsplit(f.url).hostname or ""
+                if self._quota_msg_for(quota_host):
+                    raise QuotaExceeded(self._quota_msg_for(quota_host))
                 async with gate.slot(f.url, opts.get("delay")), gsem:
                     if self._stop:
                         raise asyncio.CancelledError
@@ -668,6 +686,8 @@ class Downloader:
                                 self.on_event("host_paused", {"host": urlsplit(f.url).hostname, "seconds": pause,
                                                               "message": msg})
                             continue
+                        if r.status_code == 509:
+                            raise QuotaExceeded(f.opts.get("quota_message") if f.opts else "")
                         if r.status_code == 416 and have:
                             log.debug("  la ripresa non è possibile: ricomincio da zero")
                             part.unlink(missing_ok=True)
@@ -707,11 +727,12 @@ class Downloader:
                         if resumed:
                             log.info("  ↻ riprendo %s da %s", target.name, _size(have))
                         got = have if resumed else 0
+                        dec = f.decrypt(got) if f.decrypt is not None else None
                         with open(part, "ab" if resumed else "wb") as fh:
                             async for chunk in r.aiter_bytes():   # scrive subito: se cade la connessione, si riprende da qui
                                 if self._stop:
                                     raise asyncio.CancelledError
-                                fh.write(chunk)
+                                fh.write(dec.update(chunk) if dec is not None else chunk)
                                 got += len(chunk)
                                 self.on_event("progress", {"file": f, "bytes": got, "total": total})
                                 await self._limiter.consume(len(chunk))
@@ -767,6 +788,19 @@ class Downloader:
                             e or e.__class__.__name__, f" (tengo {_size(kept)} per riprendere)" if kept else "")
                 self.on_event("retry", {"file": f, "attempt": attempt, "error": str(e)})
                 await asyncio.sleep(min(2 ** attempt, 10))
+            except QuotaExceeded as e:
+                # quota finita: niente altri tentativi e niente cambio di proxy. Il pezzo resta per riprendere.
+                host = urlsplit(f.url).hostname or ""
+                msg = str(e) or (f"{host}: quota di download finita. Riprova più tardi: i file già iniziati "
+                                 "riprendono da dove erano.")
+                first = not self._quota_msg_for(host)
+                self._quota[_quota_key(host)] = msg
+                if first:
+                    log.error("✗ %s", msg)
+                    self.on_event("warning", {"message": msg})
+                self._record_failure(f, "quota finita")
+                self.on_event("failed", {"file": f, "error": "quota finita"})
+                return "failed"
             except asyncio.CancelledError:
                 if part is not None and not self._pausing:
                     part.unlink(missing_ok=True)
@@ -835,6 +869,8 @@ class Downloader:
     async def _try_segmented(self, f: RemoteFile, target: Path, opts: dict, mode: str) -> str | None:
         """1: file grandi a pezzi (Range), solo se il server lo permette e dentro il limite per server.
         Restituisce "done"/"skipped" oppure None per usare il download normale."""
+        if f.decrypt is not None:
+            return None                                   # file cifrato: si decifra in ordine, un pezzo dopo l'altro
         if kind_of(f.name) != "video" and not (f.size and f.size >= SEGMENT_MIN):
             return None
         if self.proxy and ip_locked(f.url):
@@ -963,6 +999,8 @@ class Downloader:
             headers["Cookie"] = ck
         hdr = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
         tmp = out.with_name(out.name + ".part")
+        if re.search(r"#EXT-X-MEDIA:[^\n]*TYPE=AUDIO", text):
+            url = f.url          # audio separato (es. Reddit): ffmpeg legge la playlist principale e unisce video + audio
         cmd = [ff, "-y", "-loglevel", "error", "-headers", hdr, "-i", url, "-c", "copy",
                "-bsf:a", "aac_adtstoasc", "-f", "mp4", str(tmp)]
         log.info("  ▶ HLS → %s (ffmpeg)", out.name)

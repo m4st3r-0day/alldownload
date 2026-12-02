@@ -71,7 +71,7 @@
 | **Koofr** | shared links (also `k00.fr` short links), with password | ✅ tested Nov 2026 — the folder takes the shared link's name |
 | **pixeldrain** | files and lists | ✅ tested Nov 2026 (API) |
 | **Gofile** | folders and subfolders | ✅ tested Nov 2026 — uses the built-in browser (guest access) |
-| ImageFap | galleries, categories | to be tested |
+| ImageFap | galleries, categories, user profiles and folders, organizers | to be tested |
 | Tumblr | blogs | to be tested |
 | **happymodal** | galleries, gallery lists | ✅ tested Nov 2026 |
 | **blinkgirl** | gallery posts, lists | ✅ tested Nov 2026 |
@@ -79,6 +79,14 @@
 | **gedecomix** | comics, chapters, lists | ✅ tested Nov 2026 — pages saved as 001, 002, … |
 | av01 | single videos (HLS → .mp4, needs ffmpeg) | to be tested — uses the built-in browser; encrypted videos are skipped |
 | X (Twitter) | profile media, posts, replies, reposts | to be tested — log in with your own account in the built-in browser; original-size photos, best-quality videos |
+| MEGA | files and folders (with subfolders), decrypted while downloading | to be tested — MEGA's transfer quota is respected: when it runs out the app stops and you retry later |
+| ViperGirls | forum threads (images on image hosts) | to be tested |
+| imx.to | galleries | to be tested |
+| Cyberdrop | albums and files | to be tested |
+| jpg5 / jpg6 / jpg.church | albums and images | to be tested |
+| girlsreleased | sets, sites, models | to be tested |
+| fapality | videos, photo albums, lists | to be tested |
+| Reddit | subreddits: photos, galleries, videos (with audio, needs ffmpeg), RedGifs | to be tested |
 
 No templates are bundled any more. You can still add your own `.etmpl` templates: drag the file onto the window. Compatibility is checked for every template (see [Templates](docs/templates.md)); if you add two versions of the same template, the newer one is used. A Python plugin for the same site comes first. To write a plugin, see [docs/plugins.md](docs/plugins.md).
 

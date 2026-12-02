@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0] — 2026-12-02
+
+### Nuovo
+- **MEGA**: link a file e cartelle (con tutte le sottocartelle e i nomi veri). I file si decifrano mentre si scaricano,
+  anche quando un download riprende a metà. Se MEGA dice «quota finita» l'app lo scrive, si ferma con MEGA e gli altri
+  siti continuano; i file iniziati riprendono più tardi.
+- Siti nuovi: **ViperGirls** (discussioni → immagini sui siti di immagini), **imx.to** (gallerie), **Cyberdrop**
+  (album e file), **jpg5 / jpg6 / jpg.church** (album e immagini), **girlsreleased** (set, siti, modelle),
+  **fapality** (video, album, elenchi), **Reddit** (subreddit: foto, gallerie, video, GIF di RedGifs).
+- **ImageFap**: anche tutte le gallerie di un profilo, una cartella del profilo e gli «organizer».
+- Siti di immagini riconosciuti da soli (imx.to, pixhost, imagebam, imagevenue, imgbox, imagetwist, postimg, ibb.co,
+  turboimagehost, …): si scarica l'immagine intera, non la miniatura.
+
+### Correzioni
+- Video HLS con audio separato (es. Reddit): prima si salvava solo il video, ora ffmpeg unisce video e audio.
+- «Quota finita» (HTTP 509): prima ogni file riprovava 3 volte inutilmente; ora l'app si ferma subito con quel
+  servizio, lo dice una volta sola e tiene i file a metà per riprendere.
+- «Avvia PicFinder» installa da solo la libreria nuova `cryptography` (serve a MEGA).
+
 ## [0.4.0] — 2026-11-21
 
 ### Cambiato

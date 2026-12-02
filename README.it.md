@@ -71,7 +71,7 @@
 | **Koofr** | link condivisi (anche i link brevi `k00.fr`), con password | ✅ provato a novembre 2026 — la cartella prende il nome del link condiviso |
 | **pixeldrain** | file e liste | ✅ provato a novembre 2026 (API) |
 | **Gofile** | cartelle e sottocartelle | ✅ provato a novembre 2026 — usa il browser interno (accesso ospite) |
-| ImageFap | gallerie, categorie | da provare |
+| ImageFap | gallerie, categorie, profili e cartelle degli utenti, organizer | da provare |
 | Tumblr | blog | da provare |
 | **happymodal** | gallerie, elenchi di gallerie | ✅ provato a novembre 2026 |
 | **blinkgirl** | articoli con galleria, elenchi | ✅ provato a novembre 2026 |
@@ -79,6 +79,14 @@
 | **gedecomix** | fumetti, capitoli, elenchi | ✅ provato a novembre 2026 — pagine salvate come 001, 002, … |
 | av01 | video singoli (HLS → .mp4, serve ffmpeg) | da provare — usa il browser interno; i video cifrati si saltano |
 | X (Twitter) | profilo: media, post, risposte, repost | da provare — login col tuo account nel browser interno; foto originali, video nella qualità più alta |
+| MEGA | file e cartelle (con sottocartelle), decifrati mentre si scaricano | da provare — la quota di MEGA si rispetta: quando finisce l'app si ferma e riprovi più tardi |
+| ViperGirls | discussioni del forum (immagini sui siti di immagini) | da provare |
+| imx.to | gallerie | da provare |
+| Cyberdrop | album e file | da provare |
+| jpg5 / jpg6 / jpg.church | album e immagini | da provare |
+| girlsreleased | set, siti, modelle | da provare |
+| fapality | video, album di foto, elenchi | da provare |
+| Reddit | subreddit: foto, gallerie, video (con audio, serve ffmpeg), RedGifs | da provare |
 
 L'app non include più template. Puoi sempre aggiungere i tuoi `.etmpl`: trascina il file nella finestra. La compatibilità viene controllata per ogni template (vedi [Template](docs/templates.md)); se aggiungi due versioni dello stesso template, vince la più nuova. Un plugin Python per lo stesso sito passa davanti. Per scrivere un plugin: [docs/plugins.md](docs/plugins.md).
 

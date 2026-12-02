@@ -24,6 +24,10 @@ I file `.etmpl` restano supportati: chi li ha li importa da solo, ma noi non li 
 - [x] happymodal → plugin Python (gallerie ed elenchi)
 - [x] blinkgirl, gedecomix → plugin Python
 - [~] jliji, av01, X (Twitter) → plugin Python
+- [~] ViperGirls, imx.to, Cyberdrop, jpg (Chevereto), girlsreleased, fapality, Reddit, ImageFap profili → plugin Python
+- [~] MEGA → plugin Python (file e cartelle, quota rispettata)
+- [ ] MEGA: login col proprio account (più quota per chi ha MEGA a pagamento)
+- [ ] VK (album di foto) e hitomi.la → plugin Python (servono pagine vere per farli bene)
 - [x] Togliere i template EPF da `picfinder/templates/` (restano solo i plugin nostri; i `.etmpl` dell'utente funzionano ancora)
 - [x] Test per ogni plugin con pagine finte (come Koofr e pixeldrain)
 - [x] Licenza **MIT**, repo pubblico
@@ -41,7 +45,7 @@ I file `.etmpl` restano supportati: chi li ha li importa da solo, ma noi non li 
 ## 3. Problemi aperti
 
 - [ ] Bunkr: i video richiedono ancora la pagina di ogni file (l'elenco «gallery» dà solo le foto) → strada veloce per le foto negli album misti (serve un album di prova con foto e video)
-- [ ] Provare davvero Fansly, ImageFap, Tumblr, jliji, av01, X e segnarli «Supportato, provato»
+- [ ] Provare davvero Fansly, ImageFap, Tumblr, jliji, av01, X, ViperGirls, imx.to, Cyberdrop, jpg, girlsreleased, fapality, Reddit e segnarli «Supportato, provato»
 - [x] Repo privato: l'aggiornamento automatico vuole un token GitHub → istruzioni guidate dentro l'app (apre GitHub con i campi pronti)
 - [x] Cambio lingua e tema: subito, senza riavviare
 
